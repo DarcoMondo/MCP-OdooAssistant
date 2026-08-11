@@ -1,0 +1,7 @@
+aws_region            = "eu-west-1"
+project_name          = "odooassistant"
+mcp_resource_url      = "https://your-service.your-region.cs.amazonlightsail.com"
+cognito_domain_prefix = "your-unique-prefix"
+
+# db_master_password is deliberately not set here — export it instead:
+#   export TF_VAR_db_master_password="$(openssl rand -hex 16)"

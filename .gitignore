@@ -29,8 +29,17 @@ env/
 .claude/
 
 # Personal drafts, not part of the project
-medium.tx
-medium.md
+medium.*
+
+# Terraform (state and vars can contain secrets/resource IDs)
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfvars
+!terraform/*.tfvars.example
+terraform/crash.log
+terraform/override.tf
+terraform/override.tf.json
 
 # Logs
 *.log

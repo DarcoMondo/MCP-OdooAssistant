@@ -2,30 +2,50 @@
 
 ## Introduction
 
-**OdooAssistant** is a read-only, multi-tenant [MCP](https://modelcontextprotocol.io) server
-for Odoo. Connect your own Odoo instance and query it in plain English from Claude or
-Telegram — no dashboard, no app, just ask.
+**OdooAssistant** lets you ask questions about your Odoo data in plain English, from Claude
+or from a Telegram chat — no dashboard, no app to open. It's a self-hosted [MCP](https://modelcontextprotocol.io)
+server: a small bridge that gives Claude read-only access to your own Odoo instance, one
+question at a time.
 
-## Description
+## What it does
 
-- **Natural-language queries** — Claude picks the right Odoo model, domain and fields on its own
-- **Multi-client** — Claude Desktop, claude.ai, Claude Code, or Telegram
-- **Multi-tenant** — every user connects their own Odoo instance; nothing is shared
-- **Read-only by design** — method allowlist + model denylist, enforced server-side
-- **No shared passwords** — AWS Cognito handles sign-up/login
+- **Ask in plain English** — "which invoices are overdue?" — and Claude figures out what to
+  look up in Odoo on its own
+- **Works from anywhere** — Claude Desktop, claude.ai, Claude Code, or Telegram
+- **Everyone connects their own Odoo** — sign up, enter your own Odoo URL and API key on a
+  simple dashboard, and your data stays yours; nobody else can see it
+- **Read-only, always** — the server can only search and read records, never create, edit,
+  or delete anything, and a few sensitive tables (like user accounts) are blocked outright
+- **No shared passwords** — login goes through AWS Cognito; this server never sees one
 
-### Technologies Used
+## How it works
 
-- **[FastMCP](https://gofastmcp.com/)** (Python)
-- **Odoo XML-RPC**
-- **[AWS Cognito](https://aws.amazon.com/cognito/)** + **AWS Lightsail** (Container Service + Postgres)
-- **[Anthropic Claude API](https://docs.claude.com/)** / **Telegram Bot API**
-- **Docker**
-
-## Architecture
+Sign up once, then add your Odoo connection (URL, database, username, API key) on a small
+dashboard. From there, Claude Desktop can connect directly, or you can link a Telegram
+account — either way, every question you ask gets routed to *your* Odoo connection, and
+only yours.
 
 <div align="center">
-  <img src="docs/img/architecture-schema.png" alt="OdooAssistant architecture schema" width="700"/>
+  <img src="docs/img/architecture-diagram.png" alt="OdooAssistant request flow" width="700"/>
+</div>
+
+Under the hood it's a Python server ([FastMCP](https://gofastmcp.com/)) deployed on AWS
+Lightsail, with AWS Cognito handling logins and a small Postgres database storing each
+user's own Odoo connection details.
+
+## The dashboard
+
+After logging in, a small dashboard is where you manage your Odoo connections: add one, edit
+it, or delete it. You can save more than one — handy if you manage more than one Odoo
+instance — and give each a name so you can tell Claude which one to use. Saving a connection
+tests it against Odoo right away, so you know immediately if the URL, database, username or
+API key is wrong. Once a key is saved, it's never shown again — only replaced.
+
+From there, a second page walks you through connecting a client: it gives you the URL to
+paste into Claude, and, if enabled, a button to link a Telegram account with a one-time code.
+
+<div align="center">
+  <img src="docs/img/dashboard-screenshot.png" alt="The OdooAssistant connection dashboard" width="600"/>
 </div>
 
 ## Getting started
@@ -47,28 +67,47 @@ python src/server.py              # served at http://localhost:8000
 
 ## Deploy
 
-<div align="left">
-  <img src="docs/img/aws-lightsail-logo.png" alt="AWS Lightsail" width="80" height="80"/>
-</div>
-<a href="https://aws.amazon.com/lightsail/" target="_blank" rel="noopener noreferrer">AWS Lightsail</a>
-builds the Docker image and serves it over HTTPS out of the box.
-<br/><br/>
+This project runs as a container on **AWS Lightsail** — it builds the Docker image and
+serves it over HTTPS out of the box, no load balancer or certificate to manage. The AWS side
+(container service, managed Postgres, Cognito User Pool with its two app clients) is defined
+as code in [`terraform/`](terraform/).
 
-1. Create a **Lightsail Container Service** and a **Lightsail managed Postgres** database.
-2. Create a Cognito **User Pool** with two app clients (public PKCE + confidential) as
-   described in `.env.example`.
-3. Set the container service's environment variables and deploy.
-4. *(Optional)* Set up a Telegram bot via **@BotFather** and register its webhook.
+1. Provision the infrastructure:
+   ```bash
+   cd terraform
+   cp terraform.tfvars.example terraform.tfvars   # fill in your values
+   export TF_VAR_db_master_password="$(openssl rand -hex 16)"
+   terraform init
+   terraform apply
+   ```
+2. Copy the values from `terraform output` into the container service's environment
+   variables — they map 1:1 to `.env.example` (each output's description says which one).
+3. Build and push the app image, then create a deployment pointing at it (port `8000`, health
+   check `/health`) with those environment variables:
+   ```bash
+   cd ../mcp-server
+   aws lightsail push-container-image \
+     --region <aws-region> --service-name odooassistant-server \
+     --label mcp-server --image .
+   # then: aws lightsail create-container-service-deployment (or use the Lightsail console)
+   ```
+4. *(Optional)* Set up a Telegram bot via **@BotFather** to enable the Telegram integration.
 
-## Result
+**Known limitation:** redeploying currently logs everyone out (token storage lives on the
+container's disk) — fine for personal use, on the roadmap to fix for anything bigger.
+
+## Preview
 
 <div align="center">
-  <img src="docs/img/hero-schema.png" alt="OdooAssistant preview" width="600"/>
+  <img src="docs/img/hero.png" alt="An Odoo answer delivered as a Telegram reply" width="500"/>
 </div>
 
 ## Security
 
-- **Method allowlist** — only `search_read`, `read`, `fields_get`, `search_count`, `search`; no writes
-- **Model denylist** — blocks `res.users`, `res.groups`, `ir.config_parameter`, and other sensitive models
-- **Per-tenant isolation** — every call is scoped to the caller's own Postgres rows and Odoo session
-- **Cognito PKCE login** — signed session cookie, API key never re-displayed in the form
+- **Read-only** — only search/read operations ever reach Odoo; no writes, ever
+- **Sensitive tables blocked** — user accounts and a few other tables are off-limits by
+  default, regardless of what access rights exist inside Odoo itself
+- **Per-user isolation** — every request is scoped to the logged-in user; nobody can see
+  another user's Odoo connection or data
+- **Cognito login** (Authorization Code + PKCE) with a signed, expiring session cookie
+- **API keys are never shown again** once saved — only re-enterable, not readable
