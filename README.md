@@ -2,14 +2,14 @@
 
 ## Introduction
 
-**OdooAssistant** lets you ask questions about your Odoo data in plain English, from Claude
+**OdooAssistant** lets you ask questions about your Odoo data in plain language, from Claude
 or from a Telegram chat — no dashboard, no app to open. It's a self-hosted [MCP](https://modelcontextprotocol.io)
 server: a small bridge that gives Claude read-only access to your own Odoo instance, one
 question at a time.
 
 ## What it does
 
-- **Ask in plain English** — "which invoices are overdue?" — and Claude figures out what to
+- **Ask in plain language** — "which invoices are overdue?" — and Claude figures out what to
   look up in Odoo on its own
 - **Works from anywhere** — Claude Desktop, claude.ai, Claude Code, or Telegram
 - **Everyone connects their own Odoo** — sign up, enter your own Odoo URL and API key on a
@@ -25,13 +25,13 @@ dashboard. From there, Claude Desktop can connect directly, or you can link a Te
 account — either way, every question you ask gets routed to *your* Odoo connection, and
 only yours.
 
-<div align="center">
-  <img src="docs/img/architecture-diagram.png" alt="OdooAssistant request flow" width="700"/>
-</div>
-
 Under the hood it's a Python server ([FastMCP](https://gofastmcp.com/)) deployed on AWS
 Lightsail, with AWS Cognito handling logins and a small Postgres database storing each
 user's own Odoo connection details.
+
+<div align="center">
+  <img src="docs/img/architecture-diagram.png" alt="OdooAssistant request flow" width="700"/>
+</div>
 
 ## The dashboard
 
@@ -96,18 +96,14 @@ as code in [`terraform/`](terraform/).
 **Known limitation:** redeploying currently logs everyone out (token storage lives on the
 container's disk) — fine for personal use, on the roadmap to fix for anything bigger.
 
-## Preview
+<div align="center">
+  <img src="docs/img/hero.png" alt="AWS deploy" width="500"/>
+</div>
+
+## Result
 
 <div align="center">
   <img src="docs/img/hero.png" alt="An Odoo answer delivered as a Telegram reply" width="500"/>
 </div>
 
-## Security
 
-- **Read-only** — only search/read operations ever reach Odoo; no writes, ever
-- **Sensitive tables blocked** — user accounts and a few other tables are off-limits by
-  default, regardless of what access rights exist inside Odoo itself
-- **Per-user isolation** — every request is scoped to the logged-in user; nobody can see
-  another user's Odoo connection or data
-- **Cognito login** (Authorization Code + PKCE) with a signed, expiring session cookie
-- **API keys are never shown again** once saved — only re-enterable, not readable
